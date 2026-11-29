@@ -110,6 +110,51 @@ let currentStore = null;
 let toastTimer;
 let selectedOrderDay = '周一';
 let feedbackOrigin = 'checkout';
+const supabaseConfig = window.YIDING_CONFIG || {};
+const supabaseReady = Boolean(supabaseConfig.supabaseUrl && supabaseConfig.supabasePublishableKey && window.supabase?.createClient);
+const db = supabaseReady ? window.supabase.createClient(supabaseConfig.supabaseUrl, supabaseConfig.supabasePublishableKey) : null;
+let currentUser = null;
+let cloudOrders = null;
+let cloudFeedback = null;
+
+async function refreshCloudData() {
+  if (!db || !currentUser) return;
+  const [ordersResult, feedbackResult] = await Promise.all([
+    db.from('orders').select('id,placed_at,total_amount,items').order('placed_at', { ascending: false }).limit(50),
+    db.from('weekly_feedback').select('target_week_id,status,store_id,store_name,target_day,item_name,note,created_at').order('created_at', { ascending: false }).limit(30)
+  ]);
+  if (ordersResult.error) throw ordersResult.error;
+  if (feedbackResult.error) throw feedbackResult.error;
+  cloudOrders = (ordersResult.data || []).map(row => ({ id: row.id.slice(0, 8), placedAt: row.placed_at, items: row.items, totalAmount: row.total_amount, isSample: false }));
+  cloudFeedback = (feedbackResult.data || []).map(row => ({ targetWeekId: row.target_week_id, status: row.status, storeId: row.store_id, storeName: row.store_name, day: row.target_day, itemName: row.item_name, note: row.note }));
+}
+
+function updateAccountDisplay() {
+  const label = currentUser ? currentUser.email : (supabaseReady ? '尚未登入' : '展示帳號・陳同學');
+  $('.profile-account b').textContent = label;
+  $('.demo-pill').textContent = currentUser ? '雲端帳號' : (supabaseReady ? '登入以同步' : '展示模式');
+  $('#profile-history-note').textContent = currentUser ? '訂單與意願已同步至你的帳號' : '登入後可跨裝置同步資料';
+  $('#sign-out').hidden = !currentUser;
+}
+
+function showAuth() { $('#auth-message').textContent = ''; $('#auth-dialog').showModal(); }
+
+async function authenticate(mode) {
+  if (!db) return showToast('Supabase 尚未設定，請先完成 Vercel 環境變數。');
+  const email = $('#auth-email').value.trim();
+  const password = $('#auth-password').value;
+  $('#auth-message').textContent = '處理中…';
+  const result = mode === 'signup' ? await db.auth.signUp({ email, password }) : await db.auth.signInWithPassword({ email, password });
+  if (result.error) { $('#auth-message').textContent = result.error.message; return; }
+  if (mode === 'signup' && !result.data.session) {
+    $('#auth-message').textContent = '帳號已建立，請到信箱點擊驗證連結，再回來登入。';
+    return;
+  }
+  currentUser = result.data.user;
+  $('#auth-dialog').close();
+  try { await refreshCloudData(); } catch (error) { console.error(error); showToast('帳號已登入，但資料讀取失敗，請確認已執行 Supabase SQL。'); }
+  updateAccountDisplay(); renderProfile(); showToast('登入成功，個人資料已同步。');
+}
 
 function sampleOrders() {
   const daysAgo = count => new Date(Date.now() - count * 86400000).toISOString();
@@ -121,6 +166,8 @@ function sampleOrders() {
 }
 
 function loadOrders() {
+  if (currentUser) return cloudOrders || [];
+  if (supabaseReady) return [];
   try {
     const orders = JSON.parse(localStorage.getItem('yi-ding-orders') || '[]');
     return Array.isArray(orders) ? orders : [];
@@ -128,6 +175,8 @@ function loadOrders() {
 }
 
 function loadFeedback() {
+  if (currentUser) return cloudFeedback || [];
+  if (supabaseReady) return [];
   try {
     const records = JSON.parse(localStorage.getItem('yi-ding-feedback') || '[]');
     return Array.isArray(records) ? records : [];
@@ -142,6 +191,7 @@ function nextWeekId() {
 }
 
 function seedShowcaseOrders() {
+  if (supabaseReady) return;
   if (localStorage.getItem('yi-ding-showcase-seeded')) return;
   if (!localStorage.getItem('yi-ding-orders')) localStorage.setItem('yi-ding-orders', JSON.stringify(sampleOrders()));
   localStorage.setItem('yi-ding-showcase-seeded', 'true');
@@ -482,7 +532,7 @@ function openFeedback(origin = 'checkout') {
   $('#feedback-dialog').showModal();
 }
 
-function finishFeedback(status) {
+async function finishFeedback(status) {
   const selected = status === 'submitted' ? $('#feedback-pick').value : '';
   const note = status === 'submitted' ? $('#feedback-note').value.trim() : '';
   if (status === 'submitted' && !selected && !note) {
@@ -492,7 +542,6 @@ function finishFeedback(status) {
   const [storeId, day, rawIndex] = selected ? selected.split('|') : [];
   const store = storeId ? findStore(storeId) : null;
   const chosen = store ? getDayMenu(store, day)[Number(rawIndex)] : null;
-  const records = loadFeedback();
   const record = {
     targetWeekId: nextWeekId(),
     status,
@@ -504,21 +553,33 @@ function finishFeedback(status) {
     note,
     createdAt: new Date().toISOString()
   };
-  const existingIndex = records.findIndex(entry => entry.targetWeekId === record.targetWeekId);
-  if (existingIndex >= 0) records[existingIndex] = record;
-  else records.unshift(record);
-  localStorage.setItem('yi-ding-feedback', JSON.stringify(records));
+  if (currentUser && db) {
+    const { error } = await db.from('weekly_feedback').upsert({
+      user_id: currentUser.id, target_week_id: record.targetWeekId, status: record.status,
+      store_id: record.storeId, store_name: record.storeName, target_day: record.day,
+      item_name: record.itemName, note: record.note
+    }, { onConflict: 'user_id,target_week_id' });
+    if (error) { showToast(`儲存意願失敗：${error.message}`); return; }
+    try { await refreshCloudData(); } catch (error) { console.error(error); }
+  } else {
+    const records = loadFeedback();
+    const existingIndex = records.findIndex(entry => entry.targetWeekId === record.targetWeekId);
+    if (existingIndex >= 0) records[existingIndex] = record;
+    else records.unshift(record);
+    localStorage.setItem('yi-ding-feedback', JSON.stringify(records));
+  }
   $('#feedback-dialog').close();
   if (feedbackOrigin === 'checkout') $('#checkout-dialog').showModal();
   else { renderProfile(); $('#profile-dialog').showModal(); }
   showToast(status === 'submitted' ? '餐點意願已記下，謝謝你！' : '已跳過問卷，你可以稍後再補填。');
 }
 
-function checkout() {
+async function checkout() {
   if (!cart.length) {
     showToast('先挑幾樣喜歡的餐點吧！');
     return;
   }
+  if (supabaseReady && !currentUser) { showAuth(); $('#auth-message').textContent = '登入後才能送出雲端訂單。'; return; }
 
   const orderId = `YD${Date.now().toString().slice(-7)}`;
   const placedAt = new Date().toISOString();
@@ -574,6 +635,20 @@ function checkout() {
   }
 
   const totalMoney = sortedSnapshot.reduce((sum, item) => sum + item.subtotal, 0);
+  if (currentUser && db) {
+    const { data, error } = await db.from('orders').insert({
+      user_id: currentUser.id, total_amount: totalMoney, items: sortedSnapshot
+    }).select('id,placed_at').single();
+    if (error) { showToast(`訂單送出失敗：${error.message}`); return; }
+    if (!data?.id) { showToast('訂單未能確認，請稍後查看訂單紀錄。'); return; }
+    try { await refreshCloudData(); } catch (refreshError) { console.error(refreshError); }
+    $('#order-summary').innerHTML = sortedSnapshot.map(item => `<div class="summary-group"><span>[${item.day}] ${escapeHtml(item.storeName)} ・ ${escapeHtml(item.itemName)} × ${item.qty}</span><strong>${money(item.subtotal)}</strong></div>`).join('');
+    $('#success-total').textContent = money(totalMoney);
+    cart = []; persist(); renderCart(); renderProfile(); hideCart();
+    if (loadFeedback().some(entry => entry.targetWeekId === nextWeekId())) $('#checkout-dialog').showModal();
+    else openFeedback('checkout');
+    return;
+  }
   $('#order-summary').innerHTML = sortedSnapshot.map(item => `
     <div class="summary-group">
       <span>[${item.day}] ${escapeHtml(item.storeName)} ・ ${escapeHtml(item.itemName)} × ${item.qty}</span>
@@ -608,7 +683,19 @@ $$('.chip').forEach(chip => {
   });
 });
 $('#open-cart').addEventListener('click', showCart);
-$('#open-profile').addEventListener('click', () => { renderProfile(); $('#profile-dialog').showModal(); });
+$('#open-profile').addEventListener('click', async () => {
+  if (supabaseReady && !currentUser) showAuth();
+  else { try { await refreshCloudData(); } catch (error) { console.error(error); showToast('讀取雲端資料失敗，請確認 Supabase 資料表設定。'); } renderProfile(); $('#profile-dialog').showModal(); }
+});
+$('#auth-close').addEventListener('click', () => $('#auth-dialog').close());
+$('#auth-sign-in').addEventListener('click', () => authenticate('signin'));
+$('#auth-sign-up').addEventListener('click', () => authenticate('signup'));
+$('#sign-out').addEventListener('click', async () => {
+  const { error } = await db?.auth.signOut() || {};
+  if (error) { showToast(`登出失敗：${error.message}`); return; }
+  currentUser = null; cloudOrders = null; cloudFeedback = null;
+  updateAccountDisplay(); renderProfile(); showToast('已登出。');
+});
 $('#overlay').addEventListener('click', hideCart);
 $$('[data-close]').forEach(button => button.addEventListener('click', hideCart));
 $$('[data-menu-close]').forEach(button => button.addEventListener('click', () => $('#menu-dialog').close()));
@@ -635,3 +722,20 @@ $('#menu-dialog').addEventListener('click', event => { if (event.target === $('#
 $('#profile-dialog').addEventListener('click', event => { if (event.target === $('#profile-dialog')) $('#profile-dialog').close(); });
 $('#feedback-dialog').addEventListener('click', event => { if (event.target === $('#feedback-dialog')) finishFeedback('skipped'); });
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('#cart-panel').classList.contains('hidden')) hideCart(); });
+
+if (db) {
+  db.auth.getSession().then(async ({ data, error }) => {
+    if (error) console.error(error);
+    currentUser = data?.session?.user || null;
+    if (currentUser) { try { await refreshCloudData(); } catch (loadError) { console.error(loadError); } }
+    updateAccountDisplay(); renderProfile();
+  });
+  db.auth.onAuthStateChange((_event, session) => {
+    currentUser = session?.user || null;
+    if (!currentUser) { cloudOrders = null; cloudFeedback = null; }
+    else setTimeout(() => refreshCloudData().then(() => { updateAccountDisplay(); renderProfile(); }).catch(console.error), 0);
+    updateAccountDisplay();
+  });
+} else {
+  updateAccountDisplay();
+}

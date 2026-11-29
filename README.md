@@ -1,14 +1,14 @@
 # 一起訂｜校園揪團點餐
 
-校園團購點餐網站展示版。前端使用純 HTML、CSS、JavaScript，適合直接由 Vercel 靜態託管，也可由 GitHub Pages 發佈。店家與週間菜單是示範資料；本機展示流程會將訂單與問卷保存在瀏覽器 `localStorage`，不會跨裝置或傳送到商家。
+校園團購點餐網站原型。前端使用 HTML、CSS、JavaScript，由 Vercel 靜態託管；店家與週間菜單仍是示範資料。未設定 Supabase 時，網站以本機展示資料運作；設定後可使用 Supabase Auth 登入，並將個人訂單及下週餐點意願保存到雲端。
 
 ## 目前原型
 
 - 依星期瀏覽合作店家與當日菜單，並可搜尋店家、餐點或星期。
 - 加入購物車後調整數量、刪除餐點、修改可供應日期，並一次結帳。
-- 結帳後可填寫下週餐點意願或跳過；問卷與訂單歷史保存在目前瀏覽器。
+- 結帳後可填寫下週餐點意願或跳過；已設定 Supabase 的登入使用者會將意願與訂單歷史保存到雲端。
 - 個人餐單顯示示範訂單與依訂單偏好排序的一週餐點清單，點推薦可直接跳到對應店家與供應日菜單。
-- 個人餐單中的推薦是本機示範排序，不是已連接的 AI 服務；目前沒有帳號登入、雲端訂單、商家通知或付款。
+- 個人餐單中的推薦仍是示範排序，尚未連接 AI 服務。此版本尚無商家通知、商家面板、正式菜單資料管理或付款。
 - 加入 `vercel.json` 基本安全標頭、分享預覽中繼資料與自訂 favicon，方便公開展示。
 
 ## 新需求與建議實作架構
@@ -82,7 +82,7 @@ flowchart LR
 ## Vercel 發佈展示版
 
 1. 在 Vercel 選 **Add New → Project**，匯入 `YaodeChiang4181/A_display_for-ordering-food` repository。
-2. Framework Preset 選 **Other**；Root Directory 使用 repository 根目錄；這個純靜態展示版不用 build command，保留根目錄的 `index.html` 作為入口。
+2. Framework Preset 選 **Other**；Root Directory 使用 repository 根目錄；Build Command 設為 `npm run build`，Output Directory 設為 `dist`。
 3. 部署完成後，Vercel 會提供 `*.vercel.app` 網址；連接 GitHub 後，每次推送都會自動部署，分支與 PR 也可產生預覽網址。
 
 Vercel 設定已放在根目錄 `vercel.json`；部署設定與靜態網站建置方式可參考[Vercel 文件](https://vercel.com/docs/builds)及[Git 部署文件](https://vercel.com/docs/git)。
@@ -97,3 +97,15 @@ Vercel 設定已放在根目錄 `vercel.json`；部署設定與靜態網站建�
 - Vercel 部署網站可設定 Supabase URL 與 publishable key；Supabase secret/service-role key、AI 金鑰與 Email 金鑰只能存後端 Edge Function secrets，絕不可加入前端程式或 Git。
 - 向 Supabase Auth 設定正式網址及允許的 redirect URL；對每位使用者只回傳自己的訂單與推薦。
 - 只有接上 Supabase 和後端推薦函式後，系統才會具備跨裝置歷史、真實個人 AI 分析及結單後商家通知。AI API 用量另計，正式展示前應設定預算提醒。
+
+## Supabase MVP 設定（此版本）
+
+1. 在 Supabase 專案的 **SQL Editor → New query** 開啟 `supabase/schema.sql`，貼上並執行一次。它建立 `orders`、`weekly_feedback`，並啟用只允許帳號讀寫本人資料的 RLS 規則。
+2. 到 Vercel 專案 **Settings → Environment Variables**，新增：
+   - `SUPABASE_URL`：Supabase 專案 URL（`https://<project-ref>.supabase.co`）
+   - `SUPABASE_PUBLISHABLE_KEY`：Supabase publishable key（可供瀏覽器使用）
+3. 將兩個變數套用到 Production、Preview、Development 後重新部署。建置時只把這兩個公開連線值輸出到 `dist/runtime-config.js`；不要設定或放入 `service_role` / secret key。
+4. 在 Supabase **Authentication → URL Configuration** 將 Vercel 網站網址設為 Site URL，並加入網站網址及其驗證回跳網址至 Redirect URLs。若啟用 Email confirmation，註冊後要先點信箱驗證連結。
+5. 打開網站註冊帳號，登入後下單、填問卷，再開個人餐單確認雲端記錄。若回報資料表不存在，先確認第 1 步 SQL 已成功執行。
+
+**目前雲端版的界線：**已接上帳號、本人訂單與本人問卷保存；菜單仍取自前端示範資料，訂單金額也由目前前端菜單計算，尚未由資料庫/後端重新驗價。資料目前不會自動通知商家；結單排程、商家彙總/通知，以及真正的個人化 AI 推薦需要後續 Edge Functions、Cron、正式菜單資料與後端 secrets，不能把這個 MVP 當成正式收款或商家接單系統。

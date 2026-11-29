@@ -149,7 +149,7 @@
       <div><span class="eyebrow">YOUR WEEKLY PLAN</span><h2 id="profile-title">我的餐單</h2><p>你的訂單記錄與一週餐點推薦都在這裡。</p></div>
       <button class="icon-button" data-profile-close aria-label="關閉個人餐單">✕</button>
     </div>
-    <div class="profile-account"><span class="profile-avatar large">安</span><div><b>展示帳號・陳同學</b><small id="profile-history-note">依照你的訂購紀錄整理</small></div><span class="demo-pill">展示模式</span></div>
+    <div class="profile-account"><span class="profile-avatar large">安</span><div><b>展示帳號・陳同學</b><small id="profile-history-note">依照你的訂購紀錄整理</small></div><span class="demo-pill">展示模式</span><button class="text-button" id="sign-out" type="button" hidden>登出</button></div>
     <div class="profile-tabs" role="tablist"><button class="profile-tab active" data-profile-tab="recommendations" role="tab" aria-selected="true">本週推薦</button><button class="profile-tab" data-profile-tab="orders" role="tab" aria-selected="false">我的訂單 <span id="profile-order-count">0</span></button></div>
     <section class="profile-view" id="recommendation-view" role="tabpanel">
       <div class="recommendation-heading"><div><span class="eyebrow">MADE FOR YOUR TASTE</span><h3>AI 風味推薦 <span class="preview-pill">推薦示意</span></h3></div><span class="recommendation-spark">✳</span></div>
@@ -185,7 +185,18 @@
     <div class="success-total"><span>訂單總額</span><b id="success-total">$0</b></div><button
       class="button button-dark success-close" data-checkout-close>知道了，謝謝 <span>✓</span></button>
   </dialog>
+  <dialog class="checkout-dialog" id="auth-dialog" aria-labelledby="auth-title">
+    <button class="icon-button dialog-close" id="auth-close" aria-label="關閉">✕</button>
+    <span class="eyebrow">YOUR CAMPUS ACCOUNT</span><h2 id="auth-title">登入一起訂</h2>
+    <p class="success-copy">登入後可跨裝置查看自己的訂單與餐點意願。</p>
+    <label class="feedback-label" for="auth-email">電子郵件</label><input id="auth-email" type="email" autocomplete="email" required>
+    <label class="feedback-label" for="auth-password">密碼</label><input id="auth-password" type="password" autocomplete="current-password" minlength="8" required>
+    <div class="hero-actions"><button class="button button-dark" id="auth-sign-in" type="button">登入</button><button class="text-button" id="auth-sign-up" type="button">建立帳號</button></div>
+    <p id="auth-message" role="status"></p>
+  </dialog>
   <div class="toast" id="toast" role="status"></div>
+  <script src="/runtime-config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="index.js"></script>
 </body>
 
