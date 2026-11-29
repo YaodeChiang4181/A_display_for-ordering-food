@@ -109,6 +109,43 @@ let cart = loadCart();
 let currentStore = null;
 let toastTimer;
 let selectedOrderDay = '周一';
+let feedbackOrigin = 'checkout';
+
+function sampleOrders() {
+  const daysAgo = count => new Date(Date.now() - count * 86400000).toISOString();
+  return [
+    { id: 'DEMO-1038', placedAt: daysAgo(1), isSample: true, items: [{ storeId: '1', storeName: '店家 1・小日子食堂', day: '周一', itemName: '招牌日式唐揚雞飯', qty: 1, unitPrice: 110, subtotal: 110 }] },
+    { id: 'DEMO-1026', placedAt: daysAgo(3), isSample: true, items: [{ storeId: '3', storeName: '店家 3・綠日子沙拉', day: '周五', itemName: '炙燒鮭魚沙拉', qty: 1, unitPrice: 155, subtotal: 155 }, { storeId: '5', storeName: '店家 5・午後一杯', day: '周五', itemName: '桂花青茶', qty: 1, unitPrice: 45, subtotal: 45 }] },
+    { id: 'DEMO-1012', placedAt: daysAgo(5), isSample: true, items: [{ storeId: '1', storeName: '店家 1・小日子食堂', day: '周三', itemName: '招牌日式唐揚雞飯', qty: 1, unitPrice: 110, subtotal: 110 }, { storeId: '2', storeName: '店家 2・麵麵俱到', day: '周二', itemName: '紅燒牛肉麵', qty: 1, unitPrice: 140, subtotal: 140 }] }
+  ];
+}
+
+function loadOrders() {
+  try {
+    const orders = JSON.parse(localStorage.getItem('yi-ding-orders') || '[]');
+    return Array.isArray(orders) ? orders : [];
+  } catch { return []; }
+}
+
+function loadFeedback() {
+  try {
+    const records = JSON.parse(localStorage.getItem('yi-ding-feedback') || '[]');
+    return Array.isArray(records) ? records : [];
+  } catch { return []; }
+}
+
+function nextWeekId() {
+  const monday = new Date();
+  const daysUntilNextMonday = ((8 - monday.getDay()) % 7) || 7;
+  monday.setDate(monday.getDate() + daysUntilNextMonday);
+  return `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+}
+
+function seedShowcaseOrders() {
+  if (localStorage.getItem('yi-ding-showcase-seeded')) return;
+  if (!localStorage.getItem('yi-ding-orders')) localStorage.setItem('yi-ding-orders', JSON.stringify(sampleOrders()));
+  localStorage.setItem('yi-ding-showcase-seeded', 'true');
+}
 
 function loadCart() {
   try {
@@ -157,7 +194,7 @@ function renderStores() {
   });
 }
 
-function openMenu(id) {
+function openMenu(id, preferredDay = null) {
   currentStore = findStore(id);
   if (!currentStore) return;
 
@@ -166,9 +203,9 @@ function openMenu(id) {
   );
   const filterDay = $('#category-chips .selected')?.dataset.kind || '全部';
 
-  selectedOrderDay = (filterDay !== '全部' && storeDays.includes(filterDay))
-    ? filterDay
-    : storeDays[0];
+  selectedOrderDay = preferredDay && storeDays.includes(preferredDay)
+    ? preferredDay
+    : (filterDay !== '全部' && storeDays.includes(filterDay) ? filterDay : storeDays[0]);
 
   $('#menu-title').textContent = currentStore.name;
   $('#menu-description').textContent = currentStore.desc;
@@ -364,6 +401,119 @@ function showToast(message) {
   toastTimer = setTimeout(() => toast.classList.remove('show'), 2100);
 }
 
+function buildWeeklyRecommendations() {
+  const orders = loadOrders();
+  const itemCounts = new Map();
+  const storeCounts = new Map();
+  const dayCounts = new Map();
+  orders.forEach(order => (order.items || []).forEach(item => {
+    const itemKey = `${item.storeId}:${item.itemName}`;
+    itemCounts.set(itemKey, (itemCounts.get(itemKey) || 0) + (item.qty || 1));
+    storeCounts.set(item.storeId, (storeCounts.get(item.storeId) || 0) + (item.qty || 1));
+    dayCounts.set(item.day, (dayCounts.get(item.day) || 0) + (item.qty || 1));
+  }));
+
+  const usedItems = new Set();
+  return WEEK_DAYS.map(day => {
+    const candidates = stores.flatMap(store => getDayMenu(store, day).map(item => {
+      const itemKey = `${store.id}:${item[0]}`;
+      const ordered = itemCounts.get(itemKey) || 0;
+      const storeAffinity = storeCounts.get(store.id) || 0;
+      const dayAffinity = dayCounts.get(day) || 0;
+      const popularity = Number(store.rating || 0);
+      return { store, item, itemKey, score: ordered * 8 + storeAffinity * 2 + dayAffinity + popularity };
+    })).filter(candidate => !usedItems.has(candidate.itemKey))
+      .sort((a, b) => b.score - a.score);
+    const chosen = candidates[0];
+    if (!chosen) return null;
+    usedItems.add(chosen.itemKey);
+    const orderedCount = itemCounts.get(chosen.itemKey) || 0;
+    const storeCount = storeCounts.get(chosen.store.id) || 0;
+    const reason = orderedCount ? '你之前點過，這週剛好有供應' : storeCount ? `你常選${chosen.store.category}，試試這道新口味` : '本週人氣店家・供應日限定';
+    return { day, store: chosen.store, item: chosen.item, reason };
+  }).filter(Boolean);
+}
+
+function renderProfile() {
+  const orders = loadOrders().sort((a, b) => new Date(b.placedAt) - new Date(a.placedAt));
+  const recommendations = buildWeeklyRecommendations();
+  $('#profile-order-count').textContent = String(orders.length);
+  $('#orders-history-count').textContent = `${orders.length} 筆`;
+  $('#profile-history-note').textContent = `依照 ${orders.length} 筆展示訂單整理`;
+  $('#recommendation-caption').textContent = `參考最近 ${orders.length} 筆訂購紀錄與本週供應菜單，為你排出一週提案。`;
+  const feedback = loadFeedback().find(entry => entry.targetWeekId === nextWeekId());
+  $('#open-feedback-from-profile').textContent = feedback?.status === 'submitted' ? '修改下週餐點意願　↗' : '填寫餐點意願　↗';
+
+  $('#recommendation-list').innerHTML = recommendations.map(rec => `
+    <article class="recommendation-row">
+      <span class="recommendation-day">${rec.day}</span>
+      <span class="recommendation-food">${rec.store.emoji}</span>
+      <div class="recommendation-detail"><b>${escapeHtml(rec.item[0])}</b><small>${escapeHtml(rec.store.name)} · ${escapeHtml(rec.reason)}</small></div>
+      <span class="recommendation-price">${money(rec.item[2])}</span>
+      <button class="recommendation-open" type="button" data-recommend-store="${rec.store.id}" data-recommend-day="${rec.day}">看菜單</button>
+    </article>`).join('') || '<div class="profile-empty">本週菜單準備中，稍後再來看看。</div>';
+
+  $('#order-history-list').innerHTML = orders.map(order => {
+    const total = (order.items || []).reduce((sum, item) => sum + (item.subtotal || item.unitPrice * item.qty || 0), 0);
+    const date = new Date(order.placedAt).toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric' });
+    const itemNames = (order.items || []).map(item => `${item.itemName} × ${item.qty}`).join('、');
+    return `<article class="history-card"><div class="history-card-top"><b>${date} 午餐</b><span>${money(total)}</span></div><p>${escapeHtml(itemNames)}</p><div class="history-card-meta"><span>訂單 ${escapeHtml(order.id)}</span>${order.isSample ? '<span class="sample-order-tag">展示範例</span>' : '<span class="real-order-tag">已送出</span>'}</div></article>`;
+  }).join('') || '<div class="profile-empty">還沒有訂單，先到店家挑選今天的午餐吧。</div>';
+
+  $$('[data-recommend-store]').forEach(button => button.addEventListener('click', () => {
+    $('#profile-dialog').close();
+    openMenu(button.dataset.recommendStore, button.dataset.recommendDay);
+  }));
+}
+
+function openFeedback(origin = 'checkout') {
+  feedbackOrigin = origin;
+  const existing = loadFeedback().find(entry => entry.targetWeekId === nextWeekId());
+  const options = stores.flatMap(store => Object.entries(store.menus || {}).flatMap(([day, menu]) => menu.map((item, index) => ({ store, day, item, index }))))
+    .sort((a, b) => WEEK_DAYS.indexOf(a.day) - WEEK_DAYS.indexOf(b.day));
+  $('#feedback-pick').innerHTML = '<option value="">先選一間店和一道餐點</option>' + options.map(option => {
+    const value = `${option.store.id}|${option.day}|${option.index}`;
+    const selected = existing?.storeId === option.store.id && existing?.day === option.day && existing?.itemIndex === option.index ? 'selected' : '';
+    return `<option value="${value}" ${selected}>${option.day}・${escapeHtml(option.store.name)}・${escapeHtml(option.item[0])}</option>`;
+  }).join('');
+  $('#feedback-note').value = existing?.note || '';
+  $('#feedback-char-count').textContent = `${$('#feedback-note').value.length} / 120`;
+  if (origin === 'profile') $('#profile-dialog').close();
+  $('#feedback-dialog').showModal();
+}
+
+function finishFeedback(status) {
+  const selected = status === 'submitted' ? $('#feedback-pick').value : '';
+  const note = status === 'submitted' ? $('#feedback-note').value.trim() : '';
+  if (status === 'submitted' && !selected && !note) {
+    showToast('先選一道餐點或寫下想法，也可以按右上角跳過。');
+    return;
+  }
+  const [storeId, day, rawIndex] = selected ? selected.split('|') : [];
+  const store = storeId ? findStore(storeId) : null;
+  const chosen = store ? getDayMenu(store, day)[Number(rawIndex)] : null;
+  const records = loadFeedback();
+  const record = {
+    targetWeekId: nextWeekId(),
+    status,
+    storeId: store?.id || null,
+    storeName: store?.name || null,
+    day: day || null,
+    itemIndex: rawIndex === undefined ? null : Number(rawIndex),
+    itemName: chosen?.[0] || null,
+    note,
+    createdAt: new Date().toISOString()
+  };
+  const existingIndex = records.findIndex(entry => entry.targetWeekId === record.targetWeekId);
+  if (existingIndex >= 0) records[existingIndex] = record;
+  else records.unshift(record);
+  localStorage.setItem('yi-ding-feedback', JSON.stringify(records));
+  $('#feedback-dialog').close();
+  if (feedbackOrigin === 'checkout') $('#checkout-dialog').showModal();
+  else { renderProfile(); $('#profile-dialog').showModal(); }
+  showToast(status === 'submitted' ? '餐點意願已記下，謝謝你！' : '已跳過問卷，你可以稍後再補填。');
+}
+
 function checkout() {
   if (!cart.length) {
     showToast('先挑幾樣喜歡的餐點吧！');
@@ -417,7 +567,7 @@ function checkout() {
     localStorage.setItem('yi-ding-merchant-orders', JSON.stringify(merchantOrders));
 
     const userOrders = JSON.parse(localStorage.getItem('yi-ding-orders') || '[]');
-    userOrders.unshift({ id: orderId, placedAt, items: sortedSnapshot });
+    userOrders.unshift({ id: orderId, placedAt, items: sortedSnapshot, isSample: false });
     localStorage.setItem('yi-ding-orders', JSON.stringify(userOrders));
   } catch (e) {
     console.error('儲存訂單失敗:', e);
@@ -435,13 +585,18 @@ function checkout() {
   cart = [];
   persist();
   renderCart();
+  renderProfile();
   hideCart();
-  $('#checkout-dialog').showModal();
+  const hasResponded = loadFeedback().some(entry => entry.targetWeekId === nextWeekId());
+  if (hasResponded) $('#checkout-dialog').showModal();
+  else openFeedback('checkout');
 }
 
+seedShowcaseOrders();
 $('#store-total').textContent = String(stores.length).padStart(2, '0');
 renderStores();
 renderCart();
+renderProfile();
 
 $('#search-stores').addEventListener('input', renderStores);
 $('#category-filter').addEventListener('change', renderStores);
@@ -453,9 +608,20 @@ $$('.chip').forEach(chip => {
   });
 });
 $('#open-cart').addEventListener('click', showCart);
+$('#open-profile').addEventListener('click', () => { renderProfile(); $('#profile-dialog').showModal(); });
 $('#overlay').addEventListener('click', hideCart);
 $$('[data-close]').forEach(button => button.addEventListener('click', hideCart));
 $$('[data-menu-close]').forEach(button => button.addEventListener('click', () => $('#menu-dialog').close()));
+$$('[data-profile-close]').forEach(button => button.addEventListener('click', () => $('#profile-dialog').close()));
+$$('[data-profile-tab]').forEach(button => button.addEventListener('click', () => {
+  $$('.profile-tab').forEach(tab => { tab.classList.toggle('active', tab === button); tab.setAttribute('aria-selected', tab === button ? 'true' : 'false'); });
+  $('#recommendation-view').classList.toggle('hidden', button.dataset.profileTab !== 'recommendations');
+  $('#orders-view').classList.toggle('hidden', button.dataset.profileTab !== 'orders');
+}));
+$('#open-feedback-from-profile').addEventListener('click', () => openFeedback('profile'));
+$('#skip-feedback').addEventListener('click', () => finishFeedback('skipped'));
+$('#submit-feedback').addEventListener('click', () => finishFeedback('submitted'));
+$('#feedback-note').addEventListener('input', () => { $('#feedback-char-count').textContent = `${$('#feedback-note').value.length} / 120`; });
 $('#clear-cart').addEventListener('click', () => {
   if (!cart.length) return;
   cart = [];
@@ -466,4 +632,6 @@ $('#clear-cart').addEventListener('click', () => {
 $('#checkout').addEventListener('click', checkout);
 $$('[data-checkout-close]').forEach(button => button.addEventListener('click', () => $('#checkout-dialog').close()));
 $('#menu-dialog').addEventListener('click', event => { if (event.target === $('#menu-dialog')) $('#menu-dialog').close(); });
+$('#profile-dialog').addEventListener('click', event => { if (event.target === $('#profile-dialog')) $('#profile-dialog').close(); });
+$('#feedback-dialog').addEventListener('click', event => { if (event.target === $('#feedback-dialog')) finishFeedback('skipped'); });
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('#cart-panel').classList.contains('hidden')) hideCart(); });

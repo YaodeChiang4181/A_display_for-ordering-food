@@ -6,12 +6,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f8f7f3">
   <meta name="description" content="校園揪團點餐，輕鬆一起訂、分店統一收單。">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="一起訂｜校園揪團點餐">
+  <meta property="og:description" content="午餐別擠了，揪同學一起訂，店家統一備餐。">
+  <meta property="og:locale" content="zh_TW">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <title>一起訂｜校園揪團點餐</title>
   <link rel="stylesheet" href="index.css">
 </head>
 
 <body>
-  <div id="menu-day-selector" class="menu-day-selector" style="display:flex; gap:6px; margin:10px 0;"></div>
   <div class="announcement"><span class="live-dot"></span> 今日午餐團購進行中 <span class="announcement-divider">·</span> <span
       id="cutoff-copy">11:00 截單，記得把握時間</span></div>
   <header class="topbar">
@@ -19,6 +23,8 @@
         class="brand-mark">ㄧ</span><span>一起訂<small>校園團購吃飯趣</small></span></a>
     <nav class="desktop-nav" aria-label="主要導覽"><a class="active" href="#stores">找店家</a><a href="#how-it-works">怎麼運作</a>
     </nav>
+    <button class="profile-button" id="open-profile" aria-label="查看個人餐單"><span class="profile-avatar">安</span><span
+        class="profile-button-copy"><b>我的餐單</b><small>推薦與訂單</small></span></button>
     <button class="cart-button" id="open-cart" aria-label="打開購物車"><span class="cart-icon">🛒</span><span
         class="cart-label">購物車</span><span class="cart-count" id="cart-count">0</span></button>
   </header>
@@ -28,6 +34,7 @@
         <div class="eyebrow"><span class="sparkle">✳</span> 今天想吃什麼？</div>
         <h1>午餐別擠了，<br>一起訂<span class="text-accent">剛剛好。</span></h1>
         <p>揪同學一起點，店家統一備餐。到時間自己去取餐，午休不用再排長隊。</p>
+        <div class="hero-demo-note"><span>DEMO</span> 互動展示版・不收取真實訂單</div>
         <div class="hero-actions"><a class="button button-dark" href="#stores">逛逛合作店家 <span>↘</span></a><span
             class="hero-note">目前有 <b id="store-total">6</b> 間店家接單</span></div>
       </div>
@@ -50,6 +57,7 @@
             12:40</b></span></div>
       <div class="status-spacer"></div>
       <div class="status-message"><span class="live-dot"></span> 訂單會在截單後送給各店家</div>
+      <div class="demo-mode-label"><span>DEMO</span> 展示資料儲存在此瀏覽器</div>
     </section>
     <section class="stores-section" id="stores">
       <div class="section-heading">
@@ -132,8 +140,37 @@
       <h2 id="menu-title">店家</h2>
       <p id="menu-description"></p>
       <div class="menu-meta"><span>⏱ 約 15 分鐘備餐</span><span>✳ 團購限定優惠</span></div>
+      <div id="menu-day-selector" class="menu-day-selector" aria-label="選擇供應日"></div>
       <div class="menu-list" id="menu-list"></div>
     </div>
+  </dialog>
+  <dialog class="profile-dialog" id="profile-dialog" aria-labelledby="profile-title">
+    <div class="profile-dialog-header">
+      <div><span class="eyebrow">YOUR WEEKLY PLAN</span><h2 id="profile-title">我的餐單</h2><p>你的訂單記錄與一週餐點推薦都在這裡。</p></div>
+      <button class="icon-button" data-profile-close aria-label="關閉個人餐單">✕</button>
+    </div>
+    <div class="profile-account"><span class="profile-avatar large">安</span><div><b>展示帳號・陳同學</b><small id="profile-history-note">依照你的訂購紀錄整理</small></div><span class="demo-pill">展示模式</span></div>
+    <div class="profile-tabs" role="tablist"><button class="profile-tab active" data-profile-tab="recommendations" role="tab" aria-selected="true">本週推薦</button><button class="profile-tab" data-profile-tab="orders" role="tab" aria-selected="false">我的訂單 <span id="profile-order-count">0</span></button></div>
+    <section class="profile-view" id="recommendation-view" role="tabpanel">
+      <div class="recommendation-heading"><div><span class="eyebrow">MADE FOR YOUR TASTE</span><h3>AI 風味推薦 <span class="preview-pill">推薦示意</span></h3></div><span class="recommendation-spark">✳</span></div>
+      <p class="recommendation-caption" id="recommendation-caption">根據近期訂單偏好與本週供應菜單整理。</p>
+      <div class="recommendation-list" id="recommendation-list"></div>
+      <div class="recommendation-disclaimer">目前是前端展示用的個人化排序預覽；連接後端 AI 後才會使用你的雲端訂單歷史分析。</div>
+    </section>
+    <section class="profile-view hidden" id="orders-view" role="tabpanel">
+      <div class="orders-heading"><div><span class="eyebrow">ORDER HISTORY</span><h3>最近訂單</h3></div><span class="order-history-count" id="orders-history-count">0 筆</span></div>
+      <div class="order-history-list" id="order-history-list"></div>
+    </section>
+    <div class="profile-dialog-footer"><span>想幫下週菜單出點主意？</span><button class="text-button" id="open-feedback-from-profile">填寫餐點意願　↗</button></div>
+  </dialog>
+  <dialog class="feedback-dialog" id="feedback-dialog" aria-labelledby="feedback-title">
+    <button class="skip-feedback" id="skip-feedback" type="button">跳過 <span>×</span></button>
+    <div class="feedback-illustration">🥢</div><span class="eyebrow">HELP US PICK NEXT WEEK</span><h2 id="feedback-title">下週最想吃哪一道？</h2>
+    <p class="feedback-intro">展示版意見會保存在這台裝置；正式版會在結單後匿名整理給合作店家，幫下週菜單多一點期待。</p>
+    <label class="feedback-label" for="feedback-pick">挑一道想吃的餐點 <span>選填</span></label><select id="feedback-pick"><option value="">先選一間店和一道餐點</option></select>
+    <label class="feedback-label" for="feedback-note">或告訴我們你想吃什麼 <span>選填</span></label><textarea id="feedback-note" maxlength="120" placeholder="例如：想吃清爽一點的雞肉沙拉……"></textarea>
+    <div class="feedback-helper"><span>自由文字最多 120 字</span><span id="feedback-char-count">0 / 120</span></div>
+    <button class="button button-dark feedback-submit" id="submit-feedback">送出餐點意願 <span>→</span></button><div class="feedback-privacy">只會提供店家彙整結果，不會顯示個人資料。</div>
   </dialog>
   <dialog class="checkout-dialog" id="checkout-dialog"><button class="icon-button dialog-close" data-checkout-close
       aria-label="關閉">✕</button>
