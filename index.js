@@ -116,6 +116,25 @@ const db = supabaseReady ? window.supabase.createClient(supabaseConfig.supabaseU
 let currentUser = null;
 let cloudOrders = null;
 let cloudFeedback = null;
+let cloudAiRecommendations = null;
+const DAY_MAP_EN_TO_ZH = { Mon: '周一', Tue: '周二', Wed: '周三', Thu: '周四', Fri: '周五', Sat: '周六', Sun: '周日' };
+
+async function fetchAiRecommendations() {
+  if (!db || !currentUser) {
+    cloudAiRecommendations = null;
+    return;
+  }
+  try {
+    const { data, error } = await db.functions.invoke('generate-recommendations');
+    if (error) throw error;
+    if (Array.isArray(data?.recommendations) && data.recommendations.length > 0) {
+      cloudAiRecommendations = data.recommendations;
+    }
+  } catch (err) {
+    console.error('AI 推薦取得失敗，將使用本地規則備援:', err);
+    cloudAiRecommendations = null;
+  }
+}
 
 async function refreshCloudData() {
   if (!db || !currentUser) return;
@@ -452,6 +471,24 @@ function showToast(message) {
 }
 
 function buildWeeklyRecommendations() {
+  // 若已取得雲端 Gemini AI 推薦，優先轉換並顯示
+  if (currentUser && Array.isArray(cloudAiRecommendations) && cloudAiRecommendations.length > 0) {
+    const aiMapped = cloudAiRecommendations.map(rec => {
+      const zhDay = DAY_MAP_EN_TO_ZH[rec.day_of_week] || rec.day_of_week;
+      const storeId = String(rec.menu_item_id || '').split('-')[0];
+      const store = findStore(storeId);
+      if (!store) return null;
+      const dayMenu = getDayMenu(store, zhDay);
+      // 透過資料庫匯入時的 ID 對應規則尋找餐點，若找不到則取該日第一道
+      const item = dayMenu[0];
+      if (!item) return null;
+      return { day: zhDay, store, item, reason: rec.reason || 'AI 依據你的歷史偏好推薦' };
+    }).filter(Boolean);
+
+    if (aiMapped.length > 0) return aiMapped;
+  }
+
+  // 備援機制：未登入或 AI 尚未回傳時，維持原本的規則加權排序
   const orders = loadOrders();
   const itemCounts = new Map();
   const storeCounts = new Map();
@@ -684,8 +721,19 @@ $$('.chip').forEach(chip => {
 });
 $('#open-cart').addEventListener('click', showCart);
 $('#open-profile').addEventListener('click', async () => {
-  if (supabaseReady && !currentUser) showAuth();
-  else { try { await refreshCloudData(); } catch (error) { console.error(error); showToast('讀取雲端資料失敗，請確認 Supabase 資料表設定。'); } renderProfile(); $('#profile-dialog').showModal(); }
+  if (supabaseReady && !currentUser) {
+    showAuth();
+  } else {
+    showToast('正在透過 AI 分析你的點餐偏好...');
+    try {
+      await Promise.all([refreshCloudData(), fetchAiRecommendations()]);
+    } catch (error) {
+      console.error(error);
+      showToast('讀取雲端資料失敗，請確認 Supabase 設定。');
+    }
+    renderProfile();
+    $('#profile-dialog').showModal();
+  }
 });
 $('#auth-close').addEventListener('click', () => $('#auth-dialog').close());
 $('#auth-sign-in').addEventListener('click', () => authenticate('signin'));
