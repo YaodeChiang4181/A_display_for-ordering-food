@@ -417,10 +417,10 @@ function renderCart() {
       : `<span class="cart-day-badge">[${row.day}限定]</span>`;
 
     const locationSelectHtml = `
-      <select class="cart-location-select" data-store="${row.storeId}" data-name="${escapeHtml(row.itemName)}" data-day="${row.day}" aria-label="選擇取餐地點" style="margin-top:4px; font-size:12px;">
-        ${PICKUP_LOCATIONS.map(loc => `<option value="${loc}" ${(row.pickupLocation || '管院') === loc ? 'selected' : ''}>取餐：${loc}</option>`).join('')}
-      </select>
-    `;
+  <select class="styled-select cart-location-select" data-store="${row.storeId}" data-name="${escapeHtml(row.itemName)}" data-day="${row.day}" aria-label="選擇取餐地點">
+    ${PICKUP_LOCATIONS.map(loc => `<option value="${loc}" ${(row.pickupLocation || '管院') === loc ? 'selected' : ''}>取餐：${loc}</option>`).join('')}
+  </select>
+`;
 
     return `
       <article class="cart-row">
@@ -609,17 +609,22 @@ function renderProfile() {
         return `<div>[${item.day || '周一'}] ${escapeHtml(item.itemName)} × ${item.qty}（取餐：${escapeHtml(loc)}）</div>`;
       }
       return `
-      <div class="history-item-edit" style="display:flex; justify-content:space-between; align-items:center; margin:6px 0; gap:8px;">
-        <span>[${item.day || '周一'}] ${escapeHtml(item.itemName)}</span>
-        <div style="display:flex; align-items:center; gap:6px;">
-          <select data-order-loc="${orderIdx}" data-item-idx="${itemIdx}">
-            ${PICKUP_LOCATIONS.map(l => `<option value="${l}" ${l === loc ? 'selected' : ''}>${l}</option>`).join('')}
-          </select>
-          <button type="button" data-order-qty="-1" data-order-idx="${orderIdx}" data-item-idx="${itemIdx}">−</button>
-          <span>${item.qty}</span>
-          <button type="button" data-order-qty="1" data-order-idx="${orderIdx}" data-item-idx="${itemIdx}">＋</button>
-        </div>
+        < div class="history-item-edit" >
+    <div class="history-item-title">
+      <span class="day-pill">${item.day || '周一'}</span>${escapeHtml(item.itemName)}
+    </div>
+    <div class="history-item-controls">
+      <select class="styled-select" data-order-loc="${orderIdx}" data-item-idx="${itemIdx}">
+        ${PICKUP_LOCATIONS.map(l => `<option value="${l}" ${l === loc ? 'selected' : ''}>${l}</option>`).join('')}
+      </select>
+      <div class="mini-qty-box">
+        <button type="button" data-order-qty="-1" data-order-idx="${orderIdx}" data-item-idx="${itemIdx}">−</button>
+        <span>${item.qty}</span>
+        <button type="button" data-order-qty="1" data-order-idx="${orderIdx}" data-item-idx="${itemIdx}">＋</button>
       </div>
+    </div>
+  </div >
+      ;
     `;
     }).join('');
 

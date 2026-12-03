@@ -117,7 +117,7 @@
         <h2>購物車 <span id="panel-count">0</span></h2>
       </div><button class="icon-button" data-close aria-label="關閉購物車">✕</button>
     </div>
-    <div class="cutoff-note">◷　今天 11:00 截單・截單後送出店家訂單</div>
+    <div class="cutoff-note">◷　每周一截單・截單後送出店家訂單</div>
     <div class="cart-items" id="cart-items"></div>
     <div class="cart-empty" id="cart-empty"><span>🧺</span>
       <h3>購物車還空空的</h3>
@@ -125,11 +125,10 @@
     </div>
     <div class="cart-footer hidden" id="cart-footer"><button class="clear-cart" id="clear-cart">清空購物車</button>
       <div class="subtotal"><span>合計 <small>（不含現場付款費用）</small></span><b id="cart-total">$0</b></div>
-      <div class="batch-location-bar"
-        style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; font-size:13px;">
-        <label for="batch-pickup-location">全部套用取餐地點：</label>
-        <select id="batch-pickup-location" aria-label="全部套用取餐地點" style="padding:4px 8px; border-radius:6px;">
-          <option value="">-- 選擇地點一鍵套用 --</option>
+      <div class="batch-location-bar">
+        <label for="batch-pickup-location">全部套用取餐地點</label>
+        <select id="batch-pickup-location" class="styled-select" aria-label="全部套用取餐地點">
+          <option value="">選擇地點一鍵套用</option>
           <option value="到店">到店</option>
           <option value="管院">管院</option>
           <option value="教研大樓">教研大樓</option>
@@ -176,7 +175,6 @@
       </div>
       <p class="recommendation-caption" id="recommendation-caption">根據近期訂單偏好與本週供應菜單整理。</p>
       <div class="recommendation-list" id="recommendation-list"></div>
-      <div class="recommendation-disclaimer">目前是前端展示用的個人化排序預覽；連接後端 AI 後才會使用你的雲端訂單歷史分析。</div>
     </section>
     <section class="profile-view hidden" id="orders-view" role="tabpanel">
       <div class="orders-heading">
@@ -209,7 +207,7 @@
     <h2>午餐，幫你安排好了！</h2>
     <p class="success-copy">訂單已依店家整理。截單後各店家會收到彙整數量，請在取餐時段自行前往取餐。</p>
     <div class="pickup-card">
-      <div><small>取餐時段</small><b>今天 12:10 – 12:40</b></div>
+      <div><small>取餐時段</small><b>每天 12:10 – 12:40</b></div>
       <div class="pickup-pin">⌖</div>
     </div>
     <div class="order-summary" id="order-summary"></div>
