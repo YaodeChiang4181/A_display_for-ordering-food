@@ -90,7 +90,10 @@ const stores = [
   }
 ];
 
+isBeforeWeeklyCutoff(placedAt)
+const PICKUP_LOCATIONS = ['到店', '管院', '教研大樓', '工程二館'];
 const WEEK_DAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 const money = n => `$${n.toLocaleString('zh-TW')}`;
@@ -144,8 +147,14 @@ async function refreshCloudData() {
   ]);
   if (ordersResult.error) throw ordersResult.error;
   if (feedbackResult.error) throw feedbackResult.error;
-  cloudOrders = (ordersResult.data || []).map(row => ({ id: row.id.slice(0, 8), placedAt: row.placed_at, items: row.items, totalAmount: row.total_amount, isSample: false }));
-  cloudFeedback = (feedbackResult.data || []).map(row => ({ targetWeekId: row.target_week_id, status: row.status, storeId: row.store_id, storeName: row.store_name, day: row.target_day, itemName: row.item_name, note: row.note }));
+  cloudOrders = (ordersResult.data || []).map(row => ({
+    id: row.id.slice(0, 8),
+    fullId: row.id,
+    placedAt: row.placed_at,
+    items: row.items,
+    totalAmount: row.total_amount,
+    isSample: false
+  })); cloudFeedback = (feedbackResult.data || []).map(row => ({ targetWeekId: row.target_week_id, status: row.status, storeId: row.store_id, storeName: row.store_name, day: row.target_day, itemName: row.item_name, note: row.note }));
 }
 
 function updateAccountDisplay() {
@@ -331,7 +340,7 @@ function addToCart(storeId, itemName, price, day) {
   if (existing) {
     existing.qty += 1;
   } else {
-    cart.push({ storeId, itemName, price, day, qty: 1 });
+    cart.push({ storeId, itemName, price, day, qty: 1, pickupLocation: '管院' });
   }
   persist();
   renderCart();
@@ -408,11 +417,18 @@ function renderCart() {
          </select>`
       : `<span class="cart-day-badge">[${row.day}限定]</span>`;
 
+    const locationSelectHtml = `
+      <select class="cart-location-select" data-store="${row.storeId}" data-name="${escapeHtml(row.itemName)}" data-day="${row.day}" aria-label="選擇取餐地點" style="margin-top:4px; font-size:12px;">
+        ${PICKUP_LOCATIONS.map(loc => `<option value="${loc}" ${(row.pickupLocation || '管院') === loc ? 'selected' : ''}>取餐：${loc}</option>`).join('')}
+      </select>
+    `;
+
     return `
       <article class="cart-row">
         <div>
           <div class="cart-row-name">${dayControlHtml} ${escapeHtml(row.itemName)}</div>
           <div class="cart-row-detail">${escapeHtml(store.name)} · ${money(row.price)} × ${row.qty}</div>
+          <div>${locationSelectHtml}</div>
           <div class="cart-row-actions">
             <div class="qty-control">
               <button type="button" data-qty="-1" data-store="${row.storeId}" data-name="${escapeHtml(row.itemName)}" data-day="${row.day}">−</button>
@@ -430,6 +446,16 @@ function renderCart() {
   $$('.cart-day-select').forEach(sel => {
     sel.addEventListener('change', () => {
       changeCartDay(sel.dataset.store, sel.dataset.name, sel.dataset.oldDay, sel.value);
+    });
+  });
+  $$('.cart-location-select').forEach(sel => {
+    sel.addEventListener('change', () => {
+      const target = cart.find(r => r.storeId === sel.dataset.store && r.itemName === sel.dataset.name && r.day === sel.dataset.day);
+      if (target) {
+        target.pickupLocation = sel.value;
+        persist();
+        showToast(`取餐地點已設為「${sel.value}」`);
+      }
     });
   });
   $$('[data-qty]').forEach(btn => {
@@ -520,6 +546,39 @@ function buildWeeklyRecommendations() {
     return { day, store: chosen.store, item: chosen.item, reason };
   }).filter(Boolean);
 }
+// 判斷是否仍在下單後的第一個「週一 23:59:59」之前
+function isBeforeWeeklyCutoff(placedAt) {
+  const placed = new Date(placedAt);
+  const day = placed.getDay(); // 0=日, 1=一, ..., 6=六
+  const daysUntilMonday = day === 1 ? 7 : (8 - day) % 7;
+  const cutoff = new Date(placed);
+  cutoff.setDate(placed.getDate() + daysUntilMonday);
+  cutoff.setHours(23, 59, 59, 999);
+  return new Date() <= cutoff;
+}
+
+async function updateCloudOrder(order, itemIndex, newQty, newLocation) {
+  if (!db || !currentUser || !order.fullId) return;
+  const updatedItems = order.items.map((item, idx) => {
+    if (idx !== itemIndex) return item;
+    const qty = newQty !== null ? newQty : item.qty;
+    const pickupLocation = newLocation !== null ? newLocation : (item.pickupLocation || '管院');
+    return { ...item, qty, pickupLocation, subtotal: item.unitPrice * qty };
+  }).filter(item => item.qty > 0);
+
+  if (updatedItems.length === 0) {
+    const { error } = await db.from('orders').delete().eq('id', order.fullId);
+    if (error) return showToast(`取消訂單失敗：${error.message}`);
+    showToast('該筆訂單品項已全數取消');
+  } else {
+    const newTotal = updatedItems.reduce((sum, i) => sum + i.subtotal, 0);
+    const { error } = await db.from('orders').update({ items: updatedItems, total_amount: newTotal }).eq('id', order.fullId);
+    if (error) return showToast(`更新訂單失敗：${error.message}`);
+    showToast('訂單已更新並同步至雲端');
+  }
+  await refreshCloudData();
+  renderProfile();
+}
 
 function renderProfile() {
   const orders = loadOrders().sort((a, b) => new Date(b.placedAt) - new Date(a.placedAt));
@@ -540,12 +599,59 @@ function renderProfile() {
       <button class="recommendation-open" type="button" data-recommend-store="${rec.store.id}" data-recommend-day="${rec.day}">看菜單</button>
     </article>`).join('') || '<div class="profile-empty">本週菜單準備中，稍後再來看看。</div>';
 
-  $('#order-history-list').innerHTML = orders.map(order => {
+  $('#order-history-list').innerHTML = orders.map((order, orderIdx) => {
     const total = (order.items || []).reduce((sum, item) => sum + (item.subtotal || item.unitPrice * item.qty || 0), 0);
     const date = new Date(order.placedAt).toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric' });
-    const itemNames = (order.items || []).map(item => `${item.itemName} × ${item.qty}`).join('、');
-    return `<article class="history-card"><div class="history-card-top"><b>${date} 午餐</b><span>${money(total)}</span></div><p>${escapeHtml(itemNames)}</p><div class="history-card-meta"><span>訂單 ${escapeHtml(order.id)}</span>${order.isSample ? '<span class="sample-order-tag">展示範例</span>' : '<span class="real-order-tag">已送出</span>'}</div></article>`;
+    const editable = currentUser && !order.isSample && isBeforeWeeklyCutoff(order.placedAt);
+
+    const itemsHtml = (order.items || []).map((item, itemIdx) => {
+      const loc = item.pickupLocation || '管院';
+      if (!editable) {
+        return `<div>[${item.day || '周一'}] ${escapeHtml(item.itemName)} × ${item.qty}（取餐：${escapeHtml(loc)}）</div>`;
+      }
+      return `
+      <div class="history-item-edit" style="display:flex; justify-content:space-between; align-items:center; margin:6px 0; gap:8px;">
+        <span>[${item.day || '周一'}] ${escapeHtml(item.itemName)}</span>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <select data-order-loc="${orderIdx}" data-item-idx="${itemIdx}">
+            ${PICKUP_LOCATIONS.map(l => `<option value="${l}" ${l === loc ? 'selected' : ''}>${l}</option>`).join('')}
+          </select>
+          <button type="button" data-order-qty="-1" data-order-idx="${orderIdx}" data-item-idx="${itemIdx}">−</button>
+          <span>${item.qty}</span>
+          <button type="button" data-order-qty="1" data-order-idx="${orderIdx}" data-item-idx="${itemIdx}">＋</button>
+        </div>
+      </div>
+    `;
+    }).join('');
+
+    return `
+    <article class="history-card">
+      <div class="history-card-top"><b>${date} 午餐</b><span>${money(total)}</span></div>
+      <div>${itemsHtml}</div>
+      <div class="history-card-meta">
+        <span>訂單 ${escapeHtml(order.id)}</span>
+        ${order.isSample ? '<span class="sample-order-tag">展示範例</span>' : (editable ? '<span class="real-order-tag">週一截單前可修改</span>' : '<span class="sample-order-tag">已截單鎖定</span>')}
+      </div>
+    </article>
+  `;
   }).join('') || '<div class="profile-empty">還沒有訂單，先到店家挑選今天的午餐吧。</div>';
+
+  // 綁定歷史訂單數量加減與取餐地點修改事件
+  $$('[data-order-qty]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const order = orders[Number(btn.dataset.orderIdx)];
+      const itemIdx = Number(btn.dataset.itemIdx);
+      const newQty = order.items[itemIdx].qty + Number(btn.dataset.orderQty);
+      updateCloudOrder(order, itemIdx, newQty, null);
+    });
+  });
+  $$('[data-order-loc]').forEach(sel => {
+    sel.addEventListener('change', () => {
+      const order = orders[Number(sel.dataset.orderIdx)];
+      const itemIdx = Number(sel.dataset.itemIdx);
+      updateCloudOrder(order, itemIdx, null, sel.value);
+    });
+  });
 
   $$('[data-recommend-store]').forEach(button => button.addEventListener('click', () => {
     $('#profile-dialog').close();
@@ -627,6 +733,7 @@ async function checkout() {
       const store = findStore(row.storeId);
       return {
         ...row,
+        pickupLocation: row.pickupLocation || '管院',
         storeName: store.name,
         unitPrice: row.price,
         subtotal: row.price * row.qty
@@ -757,6 +864,21 @@ $('#open-feedback-from-profile').addEventListener('click', () => openFeedback('p
 $('#skip-feedback').addEventListener('click', () => finishFeedback('skipped'));
 $('#submit-feedback').addEventListener('click', () => finishFeedback('submitted'));
 $('#feedback-note').addEventListener('input', () => { $('#feedback-char-count').textContent = `${$('#feedback-note').value.length} / 120`; });
+const batchLocationSelect = $('#batch-pickup-location');
+if (batchLocationSelect) {
+  batchLocationSelect.addEventListener('change', () => {
+    const chosenLoc = batchLocationSelect.value;
+    if (!chosenLoc || !cart.length) return;
+
+    cart.forEach(row => {
+      row.pickupLocation = chosenLoc;
+    });
+    persist();
+    renderCart();
+    batchLocationSelect.value = ''; // 重置選單提示文字，方便下次再次操作
+    showToast(`已將購物車內所有餐點設為「${chosenLoc}」取餐`);
+  });
+}
 $('#clear-cart').addEventListener('click', () => {
   if (!cart.length) return;
   cart = [];

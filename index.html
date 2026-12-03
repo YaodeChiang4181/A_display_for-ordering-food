@@ -17,7 +17,7 @@
 
 <body>
   <div class="announcement"><span class="live-dot"></span> 今日午餐團購進行中 <span class="announcement-divider">·</span> <span
-      id="cutoff-copy">11:00 截單，記得把握時間</span></div>
+      id="cutoff-copy">每週一截止收單，截止前可隨時修改訂單</span></div>
   <header class="topbar">
     <a class="brand" href="#top" aria-label="一起訂首頁"><span
         class="brand-mark">ㄧ</span><span>一起訂<small>校園團購吃飯趣</small></span></a>
@@ -34,7 +34,6 @@
         <div class="eyebrow"><span class="sparkle">✳</span> 今天想吃什麼？</div>
         <h1>午餐別擠了，<br>一起訂<span class="text-accent">剛剛好。</span></h1>
         <p>揪同學一起點，店家統一備餐。到時間自己去取餐，午休不用再排長隊。</p>
-        <div class="hero-demo-note"><span>DEMO</span> 互動展示版・不收取真實訂單</div>
         <div class="hero-actions"><a class="button button-dark" href="#stores">逛逛合作店家 <span>↘</span></a><span
             class="hero-note">目前有 <b id="store-total">6</b> 間店家接單</span></div>
       </div>
@@ -50,14 +49,13 @@
       </div>
     </section>
     <section class="order-status" aria-label="本次團購資訊">
-      <div class="status-item"><span class="status-icon peach">◷</span><span><small>午餐截單時間</small><b>今天 11:00</b></span>
-      </div>
+      <div class="status-item"><span class="status-icon peach">◷</span><span><small>本週團購截單時間</small><b>每週一 23:59
+            前</b></span></div>
       <div class="status-divider"></div>
-      <div class="status-item"><span class="status-icon green">↗</span><span><small>預計取餐時間</small><b>今天 12:10 –
+      <div class="status-item"><span class="status-icon green">↗</span><span><small>取餐地點與時段</small><b>自選校內取餐・每日 12:10 –
             12:40</b></span></div>
       <div class="status-spacer"></div>
-      <div class="status-message"><span class="live-dot"></span> 訂單會在截單後送給各店家</div>
-      <div class="demo-mode-label"><span>DEMO</span> 展示資料儲存在此瀏覽器</div>
+      <div class="status-message"><span class="live-dot"></span> 截止前可隨時至「我的餐單」修改數量與取餐地點</div>
     </section>
     <section class="stores-section" id="stores">
       <div class="section-heading">
@@ -126,8 +124,19 @@
       <p>去逛逛店家，挑幾樣喜歡的吧。</p><button class="text-button" data-close>去找店家　↗</button>
     </div>
     <div class="cart-footer hidden" id="cart-footer"><button class="clear-cart" id="clear-cart">清空購物車</button>
-      <div class="subtotal"><span>合計 <small>（不含現場付款費用）</small></span><b id="cart-total">$0</b></div><button
-        class="button button-dark checkout-button" id="checkout">送出訂單 <span>→</span></button><small
+      <div class="subtotal"><span>合計 <small>（不含現場付款費用）</small></span><b id="cart-total">$0</b></div>
+      <div class="batch-location-bar"
+        style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; font-size:13px;">
+        <label for="batch-pickup-location">全部套用取餐地點：</label>
+        <select id="batch-pickup-location" aria-label="全部套用取餐地點" style="padding:4px 8px; border-radius:6px;">
+          <option value="">-- 選擇地點一鍵套用 --</option>
+          <option value="到店">到店</option>
+          <option value="管院">管院</option>
+          <option value="教研大樓">教研大樓</option>
+          <option value="工程二館">工程二館</option>
+        </select>
+      </div>
+      <button class="button button-dark checkout-button" id="checkout">送出訂單 <span>→</span></button><small
         class="checkout-hint">送出後會依店家分別彙整，請於取餐時間自行取餐。</small>
     </div>
   </aside>
