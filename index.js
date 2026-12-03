@@ -90,7 +90,6 @@ const stores = [
   }
 ];
 
-isBeforeWeeklyCutoff(placedAt)
 const PICKUP_LOCATIONS = ['到店', '管院', '教研大樓', '工程二館'];
 const WEEK_DAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 
